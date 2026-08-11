@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>headway · Kanjurmarg interchange study</title>
+<meta name="description" content="Predicting peak-hour transfer flows through the Kanjurmarg interchange before it opens, and testing them against planned capacity. An IE 301 Operations Analysis project at IEOR, IIT Bombay.">
+<meta property="og:title" content="headway · Kanjurmarg interchange study">
+<meta property="og:description" content="The interchange is being built right now, so nobody can count its passengers. We predict them instead.">
+<meta property="og:type" content="website">
+<link rel="icon" href="brand/headway-icon-black.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F0EEE6;
+    --card: #FBFAF7;
+    --sunk: #F5F3EC;
+    --line: #E3E0D5;
+    --ink: #1F1E1D;
+    --body: #52514A;
+    --mute: #83827D;
+    --faint: #9C9A92;
+
+    --observed: #2F6B4F;
+    --forecast: #C89A45;
+    --desk: #8A877C;
+    --planned: #5A7391;
+    --open: #B23A1E;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0; background: var(--paper); color: var(--body);
+    font: 400 15px/1.65 "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main { max-width: 820px; margin: 0 auto; padding: 56px 24px 80px; }
+
+  /* masthead */
+  .mast { display: flex; align-items: center; gap: 16px; }
+  .mast svg { width: 46px; height: 40px; color: var(--ink); flex: none; }
+  .wordmark {
+    font: 500 34px/1 "Inter", sans-serif; color: var(--ink);
+    letter-spacing: -.02em;
+  }
+  .tagline { color: var(--mute); font-size: 15px; margin-top: 3px; }
+  .updated {
+    color: var(--faint); font-size: 14px; margin: 18px 0 40px;
+    padding-top: 14px; border-top: 1px solid var(--line);
+  }
+
+  /* section headings */
+  h2 {
+    font: 500 13px/1.4 "Inter", sans-serif; text-transform: uppercase;
+    letter-spacing: .09em; color: #6B6A64; margin: 44px 0 14px;
+  }
+  h2 .aside {
+    font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--faint);
+  }
+
+  /* cards, left border keyed to claim status */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    border-left: 3px solid var(--desk);
+    padding: 16px 22px 18px; margin-bottom: 14px;
+  }
+  .card.is-observed { border-left-color: var(--observed); }
+  .card.is-forecast { border-left-color: var(--forecast); }
+  .card.is-desk     { border-left-color: var(--desk); }
+  .card.is-planned  { border-left-color: var(--planned); }
+  .card.is-open     { border-left-color: var(--open); }
+
+  /* status chip */
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 500; letter-spacing: .07em;
+    text-transform: uppercase; color: #6B6A64; margin-bottom: 9px;
+  }
+  .chip::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--desk); flex: none;
+  }
+  .is-observed .chip::before { background: var(--observed); }
+  .is-forecast .chip::before { background: var(--forecast); }
+  .is-desk     .chip::before { background: var(--desk); }
+  .is-planned  .chip::before { background: var(--planned); }
+  .is-open     .chip::before { background: var(--open); }
+
+  .card h3 {
+    font: 600 16px/1.4 "Inter", sans-serif; color: var(--ink); margin: 0 0 4px;
+  }
+  .card p { margin: 0 0 10px; }
+  .card p:last-child { margin-bottom: 0; }
+
+  strong { font-weight: 600; color: var(--ink); }
+  .crit { color: var(--open); font-weight: 500; }
+
+  /* lists */
+  ul.legs, ol.legs { margin: 12px 0 0; padding-left: 20px; }
+  .legs li { margin-bottom: 8px; }
+  .legs li:last-child { margin-bottom: 0; }
+  .legs .lab { color: var(--ink); font-weight: 600; }
+  .legs .why { color: var(--faint); }
+
+  /* the chain */
+  .chain {
+    background: var(--sunk); border-radius: 8px; padding: 14px 18px;
+    margin-top: 14px; color: var(--body); font-size: 14px;
+  }
+  .chain b { color: var(--ink); font-weight: 600; }
+  .chain .arrow { color: var(--faint); padding: 0 7px; }
+
+  /* log */
+  .entry {
+    display: flex; gap: 18px; padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .entry:last-child { border-bottom: 0; }
+  .entry .when {
+    flex: none; width: 108px; color: var(--mute); font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .entry .what { color: var(--body); }
+  .entry .what b { color: var(--ink); font-weight: 600; }
+
+  /* people */
+  .people { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .people li {
+    list-style: none; background: var(--sunk); border-radius: 6px;
+    padding: 7px 13px; color: var(--ink); font-size: 14px; font-weight: 500;
+  }
+  ul.people { padding-left: 0; }
+
+  .meta { color: var(--mute); font-size: 14px; margin-top: 12px; }
+  .meta a, footer a { color: var(--body); text-decoration: underline; text-underline-offset: 2px; }
+  .meta a:hover, footer a:hover { color: var(--ink); }
+
+  /* legend */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px;
+    font-size: 13px; color: var(--mute);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i {
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+  }
+
+  .rule {
+    margin-top: 48px; border-top: 1px solid var(--line); padding-top: 18px;
+    font: 600 19px/1.45 "Inter", sans-serif; color: var(--ink);
+    letter-spacing: -.01em;
+  }
+
+  footer {
+    margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--faint); font-size: 14px;
+  }
+
+  @media (max-width: 560px) {
+    main { padding: 40px 18px 64px; }
+    .wordmark { font-size: 28px; }
+    .entry { flex-direction: column; gap: 3px; }
+    .entry .when { width: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <header class="mast">
+    <svg viewBox="0 0 110 96" role="img" aria-label="headway mark" fill="currentColor">
+      <rect x="10" y="10" width="16" height="76" rx="3"/>
+      <rect x="84" y="10" width="16" height="76" rx="3"/>
+      <line x1="33" y1="48" x2="77" y2="48" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M39,42.5 L33,48 L39,53.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M71,42.5 L77,48 L71,53.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <div class="wordmark">headway</div>
+      <div class="tagline">kanjurmarg interchange study &middot; ieor, iit bombay</div>
+    </div>
+  </header>
+
+  <div class="updated">
+    A working log, updated as the work happens. Last updated 11 August 2026.
+    Every block below carries a marker saying how far we trust it.
+    <div class="legend">
+      <span><i style="background:#2F6B4F"></i> observed, we counted or watched it</span>
+      <span><i style="background:#C89A45"></i> forecast, from an official projection</span>
+      <span><i style="background:#8A877C"></i> desk research, public sources, unverified</span>
+      <span><i style="background:#5A7391"></i> planned, designed but not built</span>
+      <span><i style="background:#B23A1E"></i> open, not answered yet</span>
+    </div>
+  </div>
+
+  <h2>The question</h2>
+  <div class="card is-planned">
+    <span class="chip">planned</span>
+    <p>Kanjurmarg's interchange is being built right now, so nobody can count its passengers.
+    This project <span class="crit">predicts</span> them instead, and uses the prediction to
+    answer a design question.</p>
+    <p>We estimate a <strong>flow table</strong>, people per hour moving between train, metro and
+    bus at peak, from three sources we can actually get. Then we compare those flows against the
+    planned capacity of stairs, gates, walkways and bus bays. Where predicted demand beats
+    capacity, that is the bottleneck, and the recommendation writes itself: this link needs to be
+    this wide, or these timetables should be coordinated.</p>
+    <div class="chain">
+      <b>counts</b><span class="arrow">&rarr;</span><b>flow table</b><span class="arrow">&rarr;</span><b>capacity math</b><span class="arrow">&rarr;</span><b>bottleneck</b><span class="arrow">&rarr;</span><b>recommendation</b>
+    </div>
+  </div>
+
+  <h2>The site <span class="aside">&middot; as we currently understand it</span></h2>
+  <div class="card is-desk">
+    <span class="chip">desk research</span>
+    <p>The Kanjurmarg interchange is really the four-tier hub at <strong>Gandhi Nagar
+    junction</strong>, on the Kanjurmarg to Vikhroli border: LBS Road at ground, the JVLR flyover
+    above it, and the elevated corridors of <strong>Metro Line 4</strong> (Green) and
+    <strong>Metro Line 6</strong> (Pink) on top, with a metro station coming up at the junction
+    itself. The suburban railway station is <span class="crit">roughly 740 m away</span>, to be
+    connected by a planned foot overbridge whose tender was re-invited in early 2026.</p>
+    <p>So there is no single transfer here. There are three legs.</p>
+    <ul class="legs">
+      <li><span class="lab">Leg 1, rail to metro.</span> Suburban station to the metro complex,
+      across the unbuilt 740 m foot overbridge. <span class="crit">The most interesting leg</span>,
+      because the link itself is the open design question.</li>
+      <li><span class="lab">Leg 2, metro to metro.</span> Line 4 to Line 6 inside the Gandhi Nagar
+      complex.</li>
+      <li><span class="lab">Leg 3, everything to road.</span> Bus, auto and walk on LBS and JVLR
+      below.</li>
+    </ul>
+    <p style="margin-top:12px">Timelines float. Line 4 Phase II is aimed at late 2026, Line 6
+    toward 2027 with its depot in litigation. That floating is the argument for a prospective
+    study rather than a survey: the answers arrive before the passengers do.</p>
+    <p><strong>This section is desk research and not yet verified.</strong> It is our reading of
+    public sources, held open for correction.</p>
+  </div>
+
+  <h2>The data plan <span class="aside">&middot; three sources we can actually get</span></h2>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>1. Our own counts</h3>
+    <p>Exits per hour at Kanjurmarg station at peak, split across bus, auto and walk. We stand
+    there and count. The site is next to campus, which is the whole reason this is feasible in one
+    semester.</p>
+  </div>
+
+  <div class="card is-forecast">
+    <span class="chip">forecast</span>
+    <h3>2. The DPR forecasts</h3>
+    <p>The Line 6 and Line 4 detailed project reports carry official ridership forecasts, and they
+    are public documents. These give us the volumes we cannot observe, because the facility they
+    describe does not exist yet.</p>
+  </div>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>3. Ghatkopar as the measuring instrument</h3>
+    <p>Ghatkopar is an existing rail to metro interchange. We observe what fraction of arrivals
+    transfer, how long the transfer takes, and where queues form, then apply those patterns to
+    Kanjurmarg's forecast volumes. <strong>Ghatkopar is the instrument, not the subject.</strong>
+    We are not studying Ghatkopar. We are using it to calibrate behaviour we cannot yet watch at
+    Kanjurmarg.</p>
+  </div>
+
+  <h2>Where the work stands <span class="aside">&middot; nothing here is filled in yet</span></h2>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>Counts at Kanjurmarg</h3>
+    <p>Peak-hour exits, split by onward mode. Not yet collected. Site visit to be scoped.</p>
+  </div>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>The flow table</h3>
+    <p>People per hour between train, metro and bus at peak, per leg. This is the central output
+    that everything else feeds. Not yet estimated.</p>
+  </div>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>Capacity comparison</h3>
+    <p>Planned stairs, gates, walkways and bus bays against predicted demand. Needs the station
+    layout and foot overbridge design, which we do not have yet.</p>
+  </div>
+
+  <div class="card is-open">
+    <span class="chip">open</span>
+    <h3>The recommendation</h3>
+    <p>Which link needs to be how wide, and which timetables should be coordinated. Written last,
+    once the numbers say something.</p>
+  </div>
+
+  <h2>Log</h2>
+  <div class="card is-observed" style="padding-top:14px">
+    <span class="chip">observed</span>
+    <div class="entry">
+      <div class="when">11 Aug 2026</div>
+      <div class="what"><b>Topic fixed and scope narrowed.</b> Settled on the Kanjurmarg
+      interchange. Desk research resolved it into the Gandhi Nagar complex and the three transfer
+      legs, and the data plan was drafted around the three sources above. Scope is converging on
+      the rail to metro leg. First mentor call scheduled.</div>
+    </div>
+  </div>
+
+  <h2>Who</h2>
+  <div class="card is-observed">
+    <span class="chip">observed</span>
+    <ul class="people">
+      <li>Atharva Dalvi</li>
+      <li>Ayusha Hongekar</li>
+      <li>Bipra Bhanu Mohanty</li>
+      <li>Harshit Singh Bhandari</li>
+      <li>Vaibhav Negi</li>
+    </ul>
+    <div class="meta">
+      <strong>IE 301, Operations Analysis</strong> &middot; Autumn 2026 &middot;
+      Prof. Narayan Rangaraj &middot; Industrial Engineering and Operations Research,
+      IIT Bombay.
+    </div>
+  </div>
+
+  <div class="rule">
+    The facility does not exist yet, so the study has to arrive before the passengers do.
+  </div>
+
+  <footer>
+    <a href="https://github.com/headway-ieor">github.com/headway-ieor</a>
+    &middot; <a href="mailto:harshitsingh@iitb.ac.in">harshitsingh@iitb.ac.in</a>
+  </footer>
+
+</main>
+</body>
+</html>
